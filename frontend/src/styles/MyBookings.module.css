@@ -546,3 +546,96 @@
     grid-template-columns: 1fr;
   }
 }
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  .container {
+    display: block !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .container > :not(.modalOverlay) {
+    display: none !important;
+  }
+
+  .modalOverlay {
+    position: static !important;
+    inset: auto !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .modalContent {
+    width: 100% !important;
+    max-width: 420px !important;
+    margin: 0 auto !important;
+    overflow: visible !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    animation: none !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .modalBanner {
+    background: #e2e8f0 !important;
+  }
+
+  .modalBannerImage,
+  .modalCloseBtn,
+  .modalActions {
+    display: none !important;
+  }
+
+  .modalEventTitle,
+  .detailValue {
+    color: #0f172a !important;
+  }
+
+  .modalBody p,
+  .detailLabel,
+  .modalQrDesc {
+    color: #475569 !important;
+  }
+
+  .modalBadgeRow .ticketBadge {
+    border-color: #0369a1 !important;
+    background: #eff6ff !important;
+    color: #0369a1 !important;
+  }
+
+  .modalInfoGrid,
+  .modalQrContainer {
+    border-color: #cbd5e1 !important;
+    background: #f8fafc !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .modalQrTitle {
+    color: #0369a1 !important;
+  }
+
+  .qrCodeCard {
+    box-shadow: none !important;
+  }
+}
