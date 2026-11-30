@@ -10,6 +10,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const { register, loading, user } = useAuth();
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -27,6 +28,8 @@ export default function RegisterPage() {
     setError(null);
 
     const cleanUsername = username.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
     if (!cleanUsername) {
       setError("Please enter a username.");
       return;
@@ -34,6 +37,11 @@ export default function RegisterPage() {
 
     if (cleanUsername.length < 3) {
       setError("Username must be at least 3 characters long.");
+      return;
+    }
+
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setError("Please enter a valid email address.");
       return;
     }
 
@@ -49,7 +57,7 @@ export default function RegisterPage() {
 
     setIsSubmitting(true);
     try {
-      await register(cleanUsername, password);
+      await register(cleanUsername, cleanEmail, password);
       router.replace("/");
     } catch (err: any) {
       setError(err.message ?? "Registration failed. Please try again.");
@@ -146,6 +154,30 @@ export default function RegisterPage() {
                   minLength={3}
                   className={styles.input}
                   autoComplete="username"
+                />
+              </div>
+            </div>
+
+            <div className={styles.formGroup}>
+              <label htmlFor="reg-email" className={styles.label}>
+                Email Address
+              </label>
+              <div className={styles.inputWrapper}>
+                <span className={styles.inputIcon}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect width="20" height="16" x="2" y="4" rx="2" />
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                  </svg>
+                </span>
+                <input
+                  id="reg-email"
+                  type="email"
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className={styles.input}
+                  autoComplete="email"
                 />
               </div>
             </div>
