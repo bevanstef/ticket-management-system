@@ -22,12 +22,21 @@ class LoginForm(BaseModel):
 def register(user_in: schemas.UserCreate, db: Session = Depends(dependencies.get_db)):
     """Register a new customer account."""
     clean_username = user_in.username.strip()
+    clean_email = user_in.email.strip().lower()
+
     if not clean_username:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username cannot be empty",
         )
 
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A valid email address is required",
+        )
+
+    # Check for username duplicate
     stmt = models.users.select().where(models.users.c.username == clean_username)
     existing_user = db.execute(stmt).first()
     if existing_user:
@@ -36,15 +45,25 @@ def register(user_in: schemas.UserCreate, db: Session = Depends(dependencies.get
             detail="Username already registered. Please choose another username.",
         )
 
+    # Check for email duplicate
+    stmt_email = models.users.select().where(models.users.c.email == clean_email)
+    existing_email = db.execute(stmt_email).first()
+    if existing_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email address already registered. Please sign in or use another email.",
+        )
+
     hashed_pwd = auth.get_password_hash(user_in.password)
     ins_stmt = (
         models.users.insert()
         .values(
             username=clean_username,
+            email=clean_email,
             hashed_password=hashed_pwd,
             role="customer",
         )
-        .returning(models.users.c.id, models.users.c.username, models.users.c.role)
+        .returning(models.users.c.id, models.users.c.username, models.users.c.email, models.users.c.role)
     )
     result = db.execute(ins_stmt)
     db.commit()
@@ -57,6 +76,7 @@ def register(user_in: schemas.UserCreate, db: Session = Depends(dependencies.get
         "access_token": access_token,
         "token_type": "bearer",
         "username": new_user.username,
+        "email": new_user.email,
         "role": new_user.role,
         "message": "User registered successfully",
     }
@@ -64,14 +84,29 @@ def register(user_in: schemas.UserCreate, db: Session = Depends(dependencies.get
 
 @router.post("/login")
 def login(form: LoginForm, db: Session = Depends(dependencies.get_db)):
-    stmt = models.users.select().where(models.users.c.username == form.username)
+    identifier = form.username.strip()
+
+    # If an email address was entered (contains '@'), only allow customers to login by email
+    if "@" in identifier:
+        stmt = models.users.select().where(
+            models.users.c.email == identifier.lower(),
+            models.users.c.role == "customer",
+        )
+    else:
+        # Otherwise, authenticate by username (allowed for both staff and customers)
+        stmt = models.users.select().where(models.users.c.username == identifier)
+
     user_row = db.execute(stmt).first()
     if not user_row:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail="Incorrect username or password")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+        )
     if not auth.verify_password(form.password, user_row.hashed_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail="Incorrect username or password")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+        )
     access_token = auth.create_access_token({"sub": user_row.username, "role": user_row.role})
     return {
         "access_token": access_token,

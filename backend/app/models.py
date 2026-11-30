@@ -27,6 +27,7 @@ users = Table(
     Base.metadata,
     Column("id", Integer, primary_key=True, index=True),
     Column("username", String(50), unique=True, nullable=False),
+    Column("email", String(150), unique=True, nullable=True),
     Column("hashed_password", String(255), nullable=False),
     Column("role", String(20), nullable=False),  # e.g., "staff" or "customer"
 )

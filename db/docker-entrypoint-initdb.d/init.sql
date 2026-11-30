@@ -35,10 +35,12 @@ CREATE INDEX IF NOT EXISTS ix_tickets_event_name ON tickets (event_name);
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,
+    email VARCHAR(150) UNIQUE,
     hashed_password VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_users_id ON users (id);
+CREATE INDEX IF NOT EXISTS ix_users_email ON users (email);
 
 -- Seed users:
 -- admin / adminpass (staff)

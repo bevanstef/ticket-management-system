@@ -14,6 +14,7 @@ Base.metadata.create_all(bind=engine)
 with engine.connect() as conn:
     conn.execute(text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS is_used INTEGER DEFAULT 0 NOT NULL;"))
     conn.execute(text("ALTER TABLE tickets ADD COLUMN IF NOT EXISTS scanned_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NULL;"))
+    conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(150) UNIQUE;"))
     conn.commit()
 
 app = FastAPI(title="Ticket Management API", version="1.0.0")

@@ -75,9 +75,11 @@ class DigitalTicketResponse(BaseModel):
 
 class UserBase(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, description="Unique username")
+    email: Optional[str] = Field(None, max_length=150, description="User email address")
 
 
 class UserCreate(UserBase):
+    email: str = Field(..., max_length=150, description="User email address")
     password: str = Field(..., min_length=6, max_length=100, description="Plain text password (min 6 characters)")
 
 
