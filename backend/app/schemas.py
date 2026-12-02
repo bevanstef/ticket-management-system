@@ -91,4 +91,14 @@ class UserRead(UserBase):
         orm_mode = True
 
 
+class ForgotPasswordRequest(BaseModel):
+    identifier: str = Field(..., max_length=150)
+
+
+class ResetPasswordRequest(BaseModel):
+    identifier: str = Field(..., max_length=150)
+    code: str = Field(..., min_length=6, max_length=6)
+    new_password: str = Field(..., min_length=6, max_length=100)
+
+
 

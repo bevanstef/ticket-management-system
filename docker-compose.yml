@@ -22,6 +22,11 @@ services:
       DATABASE_URL: postgresql://tms_user:tms_pass@db:5432/ticket_management
       JWT_SECRET: ${JWT_SECRET}
       TZ: Asia/Kolkata
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     ports:
       - "8000:8000"
     depends_on:
