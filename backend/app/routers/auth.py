@@ -133,8 +133,11 @@ def _find_user_by_identifier(db: Session, identifier: str):
 
 def _mask_email_ending(email: str) -> str:
     local, _, domain = email.partition("@")
-    ending = local[-4:] if len(local) >= 4 else local
-    return f"{ending}@{domain}"
+    if len(local) > 4:
+        masked_prefix = "*" * (len(local) - 4)
+        ending = local[-4:]
+        return f"{masked_prefix}{ending}@{domain}"
+    return f"{local}@{domain}"
 
 
 @router.post("/forgot-password")
