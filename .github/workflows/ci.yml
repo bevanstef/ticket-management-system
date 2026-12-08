@@ -2,14 +2,17 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [ master, main ]
+    branches: [master, main]
   pull_request:
-    branches: [ master, main ]
+    branches: [master, main]
 
 jobs:
   backend:
     name: Backend Tests
     runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: test-ci-secret-key
+      DATABASE_URL: postgresql+psycopg2://tms_user:tms_pass@localhost:5432/ticket_management
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,6 +22,20 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Start test database
+        run: docker compose up -d db
+
+      - name: Wait for test database
+        run: |
+          for attempt in {1..30}; do
+            if docker compose exec -T db pg_isready -U tms_user -d ticket_management; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs db
+          exit 1
+
       - name: Install backend dependencies
         working-directory: backend
         run: |
@@ -27,8 +44,6 @@ jobs:
 
       - name: Run pytest
         working-directory: backend
-        env:
-          JWT_SECRET: test-ci-secret-key
         run: pytest
 
   frontend:
@@ -55,7 +70,7 @@ jobs:
 
   docker:
     name: Docker Compose Build Check
-    needs: [ backend, frontend ]
+    needs: [backend, frontend]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
