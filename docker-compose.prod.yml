@@ -1,0 +1,61 @@
+name: ticket-management-system
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: tms_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in the EC2 .env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the EC2 .env file}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in the EC2 .env file}
+      TZ: Asia/Kolkata
+      PGTZ: Asia/Kolkata
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+    container_name: tms_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql+psycopg2://${POSTGRES_USER:?Set POSTGRES_USER in the EC2 .env file}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the EC2 .env file}@db:5432/${POSTGRES_DB:?Set POSTGRES_DB in the EC2 .env file}"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the EC2 .env file}
+      TZ: Asia/Kolkata
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in the EC2 .env file}
+        NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:?Set NEXT_PUBLIC_BASE_URL in the EC2 .env file}
+    container_name: tms_frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL in the EC2 .env file}
+      NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:?Set NEXT_PUBLIC_BASE_URL in the EC2 .env file}
+    ports:
+      - "80:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
