@@ -45,14 +45,16 @@ def test_register_success():
     """Registering a new user should succeed and return customer token."""
     import time
     unique_username = f"newuser_{int(time.time() * 1000)}"
+    unique_email = f"{unique_username}@example.com"
     response = client.post(
         "/auth/register",
-        json={"username": unique_username, "password": "securepassword123"},
+        json={"username": unique_username, "email": unique_email, "password": "securepassword123"},
     )
     assert response.status_code == 201
     data = response.json()
     assert "access_token" in data
     assert data["username"] == unique_username
+    assert data["email"] == unique_email
     assert data["role"] == "customer"
 
 
@@ -60,7 +62,7 @@ def test_register_duplicate_username():
     """Registering with an existing username should return 400 Bad Request."""
     response = client.post(
         "/auth/register",
-        json={"username": "admin", "password": "anotherpassword"},
+        json={"username": "admin", "email": "duplicate_test@example.com", "password": "anotherpassword"},
     )
     assert response.status_code == 400
     assert "already registered" in response.json()["detail"].lower()
