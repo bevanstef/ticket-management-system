@@ -1,15 +1,16 @@
 # Ticket Management System (TMS)
 
-A full-stack Ticket Management System built with **FastAPI**, **PostgreSQL**, and **Next.js**.
+A full-stack Event & Ticket Management System (**Ticketz Sri Lanka**) built with **FastAPI**, **PostgreSQL**, and **Next.js**.
 
 ---
 
 ## Architecture Overview
 
-- **Backend**: FastAPI with SQLAlchemy Core (functional CRUD approach), Pydantic v2 schemas.
-- **Database**: PostgreSQL 16 with custom initialization scripts and timezone support (`Asia/Kolkata`).
-- **Authentication & RBAC**: JWT Bearer tokens with bcrypt password hashing and Role-Based Access Control (`staff` vs. `customer`).
-- **Containerization**: Docker Compose orchestrating database, backend, and frontend.
+- **Backend**: FastAPI with SQLAlchemy Core (functional CRUD approach), Pydantic v2 schemas, HMAC-SHA256 QR signatures, and Gmail SMTP email dispatch.
+- **Database**: PostgreSQL 16 with custom initialization scripts, startup auto-migrations, and timezone support (`Asia/Kolkata`).
+- **Authentication & RBAC**: JWT Bearer tokens with bcrypt password hashing, Role-Based Access Control (`staff` vs. `customer`), dual username/email login for customers, and 6-digit email OTP password reset.
+- **Digital Tickets & QR Verification**: Scannable QR codes with cryptographic signatures and two-step gate staff check-in.
+- **Containerization & CI/CD**: Docker Compose orchestrating database, backend, and frontend, plus GitHub Actions CI (`.github/workflows/ci.yml`).
 
 ---
 
@@ -17,13 +18,20 @@ A full-stack Ticket Management System built with **FastAPI**, **PostgreSQL**, an
 
 ### 1. Prerequisites
 - [Docker](https://www.docker.com/) & Docker Compose
-- Node.js (for local frontend dev, optional)
+- Node.js 20+ (for local frontend dev, optional)
 - Python 3.12 (for local backend dev, optional)
 
 ### 2. Environment Configuration
 Create a `.env` file in the project root:
 ```env
 JWT_SECRET=your-secure-random-secret-key
+
+# Gmail SMTP (for Forgot Password 6-digit OTP emails)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=your_gmail@gmail.com
+SMTP_PASSWORD=your_16_char_google_app_password
+SMTP_FROM=your_gmail@gmail.com
 ```
 
 ### 3. Build & Run with Docker Compose
@@ -41,101 +49,55 @@ The services will be available at:
 
 ## Authentication & Role-Based Access Control (RBAC)
 
-The API enforces role-based permissions using signed JSON Web Tokens (JWT).
+- **Customers** can register with a `username`, `email`, and `password`, and log in using either their **username or email**.
+- **Staff** must log in strictly using their **username**.
+- **Forgot Password**: Clicking **Forgot password?** on `/login` uses the entered username/email to send a **6-digit OTP** to the account's registered email via Gmail SMTP, displays a masked email hint (e.g., `************2025@gmail.com`), and includes a **15-second resend countdown**.
 
 ### Seeded Users
 | Username | Password | Role | Permissions |
 |---|---|---|---|
-| `admin` | `adminpass` | `staff` | Full CRUD on tickets, ticket types, and search |
-| `customer1` | `customerpass` | `customer` | Can create tickets (`POST /tickets`), cannot view/modify others |
+| `admin` | `adminpass` | `staff` | Full CRUD on tickets, ticket types, search, and QR gate check-in |
+| `customer1` | `customerpass` | `customer` | Can book tickets, view own bookings, and view digital QR passes |
 
 ### Role Permissions Matrix
 | Endpoint | Method | Role Allowed | Description |
 |---|---|---|---|
-| `/auth/login` | POST | Public | Authenticate and obtain JWT access token |
-| `/auth/register` | POST | Public | Register a new customer account |
+| `/auth/login` | POST | Public | Authenticate (username or email for customers; username only for staff) |
+| `/auth/register` | POST | Public | Register a new customer account (requires `username`, `email`, `password`) |
+| `/auth/forgot-password` | POST | Public | Send 6-digit OTP to registered email |
+| `/auth/reset-password` | POST | Public | Verify 6-digit OTP and update password |
 | `/tickets/` | POST | `customer`, `staff` | Book/create a new ticket |
+| `/tickets/my-tickets` | GET | `customer` | Retrieve tickets booked by the logged-in customer |
+| `/tickets/digital/{id}` | GET | Public | Verify QR signature (`?sig=...`) and return digital ticket pass details |
+| `/tickets/{id}/check-in` | POST | `staff` only | Two-step gate admission: mark ticket as used and record `scanned_at` |
 | `/tickets/` | GET | `staff` only | List tickets (with pagination) |
 | `/tickets/{id}` | GET | `staff` only | Retrieve a specific ticket |
-| `/tickets/search` | GET | `staff` only | Search tickets by ID, name, contact |
+| `/tickets/search` | GET | `staff` only | Search tickets by ID, name, contact, or event |
 | `/tickets/{id}` | PUT | `staff` only | Update ticket details |
 | `/tickets/{id}` | DELETE | `staff` only | Delete a ticket |
 | `/ticket-types/` | GET | `staff` only | List ticket types and prices |
 
 ---
 
-## API Usage Examples
+## Digital Ticket & QR Code Verification
 
-### 1. Log In (Obtain JWT Token)
-```powershell
-Invoke-RestMethod -Uri "http://localhost:8000/auth/login" `
-  -Method Post `
-  -ContentType "application/json" `
-  -Body '{"username":"admin","password":"adminpass"}'
-```
-**Response:**
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "token_type": "bearer"
-}
-```
-
-### 2. Access Protected Endpoints with Bearer Token
-Include the token in the `Authorization` header:
-```powershell
-$token = "YOUR_ACCESS_TOKEN_HERE"
-$headers = @{ Authorization = "Bearer $token" }
-
-# Search tickets (Staff only)
-Invoke-RestMethod -Uri "http://localhost:8000/tickets/search?name=test" `
-  -Method Get `
-  -Headers $headers
-```
+1. **QR Generation (`/my-bookings`)**: Each booked ticket card has a **View Digital Ticket** button that opens a modal with a scannable QR code (`qrcode.react`) encoding `${baseUrl}/digital-ticket/${id}?sig=${qr_token}` (using `/api/network-ip` for local Wi-Fi mobile scanning).
+2. **Cryptographic Integrity**: The `sig` parameter is an HMAC-SHA256 signature generated from `JWT_SECRET` so ticket URLs cannot be forged.
+3. **View-Only Pass & Staff Check-In (`/digital-ticket/[id]`)**:
+   - **Customers / Guests** see a clean, view-only event pass (and a friendly *"Ticket Admitted"* banner once checked in).
+   - **Logged-in Staff** see **Gate Staff Controls** with an **Admit Attendee / Check In** button to confirm entry and prevent duplicate use.
 
 ---
 
-## Running Automated Tests
+## Running Automated Tests & CI/CD
 
-Tests run directly inside the Docker container to ensure complete environment parity:
-
+### Local Tests
 ```powershell
 docker compose exec backend pytest
 ```
 
-Output includes 7 passing integration tests covering:
-- Login success & invalid password rejection
-- 401 Unauthorized on unauthenticated requests
-- Customer ticket creation
-- Customer 403 Forbidden enforcement on staff endpoints
-- Staff ticket search and ticket types listing
-
-
----
-
-## Frontend Application
-
-The Next.js frontend is built with a dark‑blue / light‑blue glass‑morphism theme and complete role-based access control.
-
-### Pages & Features
-- **Dashboard (`/`)**: Displays the authenticated user's profile and role. Offers quick action cards tailored to their role (`staff` vs. `customer`).
-- **Login (`/login`)**: Centered glass-card login page with error feedback, token persistence, and sign-up link.
-- **Register (`/register`)**: Customer registration form with password confirmation, client-side validation, and automatic post-registration login.
-- **Manage Tickets (`/tickets`)** *(Staff only)*:
-  - Lists all tickets with ticket type badges (Regular, Premium, VIP, VVIP) and formatted prices.
-  - Multi-parameter search filter (by Ticket ID, Customer Name, and Contact Number).
-  - Modal-based ticket editing (update customer name, contact number, or tier with live recalculated LKR price).
-  - Single-click ticket deletion with confirmation prompt.
-  - Role-protected via `<ProtectedRoute requiredRole="staff">`.
-- **Book Ticket (`/book`)** *(Staff & Customer)*:
-  - Form to book a ticket by specifying Customer Name, Contact Number, and Ticket Type.
-  - Real-time base price preview according to selected pass tier.
-  - Role-protected via `<ProtectedRoute>`.
-- **Route Guard (`ProtectedRoute.tsx`)**: Reusable wrapper that verifies authentication and required roles, redirecting unauthenticated users to `/login` or displaying an *Access Denied* screen if unauthorized.
-
-> **How to test**
-> 1. Run the stack (`docker compose up -d` then `cd frontend && npm run dev`).
-> 2. Open `http://localhost:3000/login` and sign in:
->    - Sign in as `admin` (`adminpass`) &rarr; Navigate to `/tickets` to view, search, and delete tickets.
->    - Sign in as `customer1` (`customerpass`) &rarr; Access `/book` to reserve tickets; visiting `/tickets` displays *Access Denied*.
-
+### GitHub Actions CI
+The repository includes `.github/workflows/ci.yml`, which automatically runs on pushes and pull requests to `master`/`main`:
+- **Backend**: Installs Python 3.12 dependencies and runs `pytest`.
+- **Frontend**: Installs Node.js 20 dependencies and runs `npm run build`.
+- **Docker**: Verifies `docker compose build`.
