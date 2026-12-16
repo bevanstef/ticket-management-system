@@ -101,4 +101,45 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=6, max_length=100)
 
 
+# ---------------------------------------------------------------------------
+# Event Management schemas
+# ---------------------------------------------------------------------------
+
+class EventPriceInput(BaseModel):
+    type_id: int
+    price: int = Field(..., gt=0)
+
+
+class EventPriceRead(BaseModel):
+    type_id: int 
+    type_name: str
+    price: int
+
+
+class EventBase(BaseModel):
+    title: str = Field(..., min_length=2, max_length=150)
+    category: str = Field("Concert", max_length=50)
+    date: str = Field(..., max_length=50)
+    time: str = Field(..., max_length=50)
+    venue: str = Field(..., max_length=150)
+    city: str = Field("Colombo", max_length=80)
+    image: str = Field("/pic 1.png", max_length=255)
+    description: str = Field("")
+
+
+class EventCreate(EventBase):
+    prices: list[EventPriceInput] = Field(default_factory=list)
+
+
+class EventUpdate(EventBase):
+    prices: list[EventPriceInput] = Field(default_factory=list)
+
+
+class EventRead(EventBase):
+    id: int
+    is_closed: bool = False
+    created_at: datetime
+    prices: list[EventPriceRead] = Field(default_factory=list)
+
+
 

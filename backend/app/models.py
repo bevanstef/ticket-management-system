@@ -62,5 +62,34 @@ tickets = Table(
     Column("scanned_at", DateTime, nullable=True),
 )
 
+# ---------------------------------------------------------------------------
+# Events & Event Ticket Prices tables
+# ---------------------------------------------------------------------------
+
+events = Table(
+    "events",
+    Base.metadata,
+    Column("id", Integer, primary_key=True, index=True),
+    Column("title", String(150), unique=True, nullable=False),
+    Column("category", String(50), nullable=False, server_default="Concert"),
+    Column("date", String(50), nullable=False),
+    Column("time", String(50), nullable=False),
+    Column("venue", String(150), nullable=False),
+    Column("city", String(80), nullable=False, server_default="Colombo"),
+    Column("image", String(255), nullable=False, server_default="/pic 1.png"),
+    Column("description", Text, nullable=False, server_default=""),
+    Column("is_closed", Integer, server_default="0", nullable=False),  # 0: open, 1: closed
+    Column("created_at", DateTime, server_default=func.now(), nullable=False),
+)
+
+event_ticket_prices = Table(
+    "event_ticket_prices",
+    Base.metadata,
+    Column("id", Integer, primary_key=True, index=True),
+    Column("event_id", Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False),
+    Column("type_id", Integer, ForeignKey("ticket_types.id"), nullable=False),
+    Column("price", Integer, nullable=False),
+)
+
 # Note: No ORM relationships – queries will join on ``type_id`` manually.
 
