@@ -21,8 +21,8 @@ from sqlalchemy import select, insert, update, delete
 from sqlalchemy.engine import Result
 from sqlalchemy.orm import Session
 
-from .models import tickets, ticket_types
-from .schemas import TicketCreate, TicketRead, TicketTypeRead
+from .models import tickets, ticket_types, events, event_ticket_prices
+from .schemas import TicketCreate, TicketRead, TicketTypeRead, EventCreate, EventUpdate, EventRead, EventPriceRead
 from .auth import generate_ticket_signature
 
 # ---------------------------------------------------------------------------
@@ -81,11 +81,27 @@ def create_ticket(session: Session, payload: TicketCreate) -> TicketRead:
     """Insert a new ticket.
 
     * ``payload`` is a ``TicketCreate`` Pydantic model (validated by FastAPI).
-    * The price is looked up from ``ticket_types`` based on ``payload.type_id``.
-    * ``booked_at`` defaults to ``datetime.utcnow()`` on the DB side.
+    * Checks if the event is closed (if it exists in the ``events`` table).
+    * Uses event-specific ticket price if configured, otherwise falls back to ``ticket_types``.
     """
-    price = _get_price_for_type(session, payload.type_id)
     event_title = payload.event_name or "Colombo Music Carnival & Baila Night"
+    price = _get_price_for_type(session, payload.type_id)
+
+    event_row = session.execute(
+        select(events.c.id, events.c.is_closed).where(events.c.title == event_title)
+    ).first()
+    if event_row:
+        if event_row.is_closed:
+            raise ValueError("This event is closed and no longer accepting bookings.")
+        custom_price_row = session.execute(
+            select(event_ticket_prices.c.price).where(
+                event_ticket_prices.c.event_id == event_row.id,
+                event_ticket_prices.c.type_id == payload.type_id,
+            )
+        ).first()
+        if custom_price_row is not None:
+            price = custom_price_row[0]
+
     stmt = insert(tickets).values(
         event_name=event_title,
         customer_name=payload.customer_name,
@@ -313,5 +329,133 @@ def get_ticket_type(session: Session, type_id: int) -> Optional[TicketTypeRead]:
     if row:
         return TicketTypeRead(id=row.id, name=row.name, price=row.price)
     return None
+
+
+# ---------------------------------------------------------------------------
+# Event Management CRUD helpers
+# ---------------------------------------------------------------------------
+
+def _get_event_prices(session: Session, event_id: int) -> List[EventPriceRead]:
+    stmt = (
+        select(
+            event_ticket_prices.c.type_id,
+            ticket_types.c.name,
+            event_ticket_prices.c.price,
+        )
+        .select_from(
+            event_ticket_prices.join(ticket_types, event_ticket_prices.c.type_id == ticket_types.c.id)
+        )
+        .where(event_ticket_prices.c.event_id == event_id)
+        .order_by(event_ticket_prices.c.type_id.asc())
+    )
+    rows = session.execute(stmt).all()
+    return [EventPriceRead(type_id=r[0], type_name=r[1], price=r[2]) for r in rows]
+
+
+def _row_to_event_read(session: Session, row) -> EventRead:
+    return EventRead(
+        id=row.id,
+        title=row.title,
+        category=row.category,
+        date=row.date,
+        time=row.time,
+        venue=row.venue,
+        city=row.city,
+        image=row.image,
+        description=row.description,
+        is_closed=bool(row.is_closed),
+        created_at=row.created_at,
+        prices=_get_event_prices(session, row.id),
+    )
+
+
+def list_events(session: Session, include_closed: bool = False) -> List[EventRead]:
+    stmt = select(events).order_by(events.c.created_at.desc())
+    if not include_closed:
+        stmt = stmt.where(events.c.is_closed == 0)
+    rows = session.execute(stmt).all()
+    return [_row_to_event_read(session, r) for r in rows]
+
+
+def get_event(session: Session, event_id: int) -> Optional[EventRead]:
+    row = session.execute(select(events).where(events.c.id == event_id)).first()
+    return _row_to_event_read(session, row) if row else None
+
+
+def create_event(session: Session, payload: EventCreate) -> EventRead:
+    stmt = (
+        insert(events)
+        .values(
+            title=payload.title.strip(),
+            category=payload.category,
+            date=payload.date,
+            time=payload.time,
+            venue=payload.venue,
+            city=payload.city,
+            image=payload.image,
+            description=payload.description,
+            is_closed=0,
+        )
+        .returning(events.c.id)
+    )
+    event_id = session.execute(stmt).scalar_one()
+
+    for p in payload.prices:
+        session.execute(
+            insert(event_ticket_prices).values(
+                event_id=event_id,
+                type_id=p.type_id,
+                price=p.price,
+            )
+        )
+    session.commit()
+    return get_event(session, event_id)
+
+
+def update_event(session: Session, event_id: int, payload: EventUpdate) -> Optional[EventRead]:
+    stmt = (
+        update(events)
+        .where(events.c.id == event_id)
+        .values(
+            title=payload.title.strip(),
+            category=payload.category,
+            date=payload.date,
+            time=payload.time,
+            venue=payload.venue,
+            city=payload.city,
+            image=payload.image,
+            description=payload.description,
+        )
+    )
+    res = session.execute(stmt)
+    if res.rowcount == 0:
+        session.rollback()
+        return None
+
+    if payload.prices:
+        session.execute(delete(event_ticket_prices).where(event_ticket_prices.c.event_id == event_id))
+        for p in payload.prices:
+            session.execute(
+                insert(event_ticket_prices).values(
+                    event_id=event_id,
+                    type_id=p.type_id,
+                    price=p.price,
+                )
+            )
+    session.commit()
+    return get_event(session, event_id)
+
+
+def set_event_closed(session: Session, event_id: int, is_closed: bool) -> Optional[EventRead]:
+    stmt = (
+        update(events)
+        .where(events.c.id == event_id)
+        .values(is_closed=1 if is_closed else 0)
+    )
+    res = session.execute(stmt)
+    session.commit()
+    if res.rowcount == 0:
+        return None
+    return get_event(session, event_id)
 
 

@@ -27,7 +27,10 @@ def create_ticket(
     current_user: dict = Depends(dependencies.get_current_user),
 ):
     """Create a ticket – accessible to all authenticated users."""
-    return crud.create_ticket(db, payload)
+    try:
+        return crud.create_ticket(db, payload)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 # ---------- MY TICKETS (customer & staff) ----------
 @router.get("/my-tickets", response_model=list[schemas.TicketRead])
