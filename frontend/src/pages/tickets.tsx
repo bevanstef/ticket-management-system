@@ -224,6 +224,9 @@ export default function TicketsPage() {
               <Link href="/" className={styles.navLink}>
                 Home
               </Link>
+              <Link href="/events" className={styles.navLink}>
+                Manage Events
+              </Link>
               <Link href="/book" className={styles.navLink}>
                 Book Ticket
               </Link>
