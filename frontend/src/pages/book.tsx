@@ -15,12 +15,34 @@ const TICKET_TYPES = [
   { id: 4, name: "VVIP", price: 6000 },
 ];
 
+interface ApiEventPrice {
+  type_id: number;
+  type_name: string;
+  price: number;
+}
+
+interface ApiEvent {
+  id: number;
+  title: string;
+  category: string;
+  date: string;
+  time: string;
+  venue: string;
+  city: string;
+  image: string;
+  description: string;
+  is_closed: boolean;
+  prices: ApiEventPrice[];
+}
+
 export default function BookTicketPage() {
   const { user } = useAuth();
   const router = useRouter();
   const { event: eventIdQuery } = router.query;
 
+  const [availableEvents, setAvailableEvents] = useState<EventItem[]>(SAMPLE_EVENTS);
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
+  const [customPrices, setCustomPrices] = useState<Record<string, { id: number; name: string; price: number }[]>>({});
   const [customerName, setCustomerName] = useState(user?.username || "");
   const [contactNumber, setContactNumber] = useState("");
   const [typeId, setTypeId] = useState<number>(1);
@@ -29,15 +51,57 @@ export default function BookTicketPage() {
   const [successInfo, setSuccessInfo] = useState<any | null>(null);
 
   useEffect(() => {
+    api
+      .get<ApiEvent[]>("/events/")
+      .then((res) => {
+        if (res.data && res.data.length > 0) {
+          const priceLookup: Record<string, { id: number; name: string; price: number }[]> = {};
+          const mapped: EventItem[] = res.data.map((ev) => {
+            const eventIdStr = `db-${ev.id}`;
+            if (ev.prices && ev.prices.length > 0) {
+              priceLookup[eventIdStr] = ev.prices.map((p) => ({
+                id: p.type_id,
+                name: p.type_name,
+                price: p.price,
+              }));
+            }
+            return {
+              id: eventIdStr,
+              title: ev.title,
+              category: ev.category as EventItem["category"],
+              date: ev.date,
+              time: ev.time,
+              venue: ev.venue,
+              city: ev.city,
+              emoji: "🎟️",
+              image: ev.image || "/pic 1.png",
+              bannerGradient: "linear-gradient(135deg, #0284c7, #38bdf8)",
+              description: ev.description,
+              fullDetails: ev.description,
+              tiers: [],
+            };
+          });
+          setCustomPrices(priceLookup);
+          setAvailableEvents([...mapped, ...SAMPLE_EVENTS]);
+        }
+      })
+      .catch(() => {
+        // Fallback silently to SAMPLE_EVENTS
+      });
+  }, []);
+
+  useEffect(() => {
     if (eventIdQuery) {
-      const match = SAMPLE_EVENTS.find((e) => e.id === eventIdQuery);
+      const match = availableEvents.find((e) => e.id === eventIdQuery);
       if (match) {
         setSelectedEvent(match);
+        return;
       }
-    } else {
-      setSelectedEvent(SAMPLE_EVENTS[0]);
     }
-  }, [eventIdQuery]);
+    if (!selectedEvent && availableEvents.length > 0) {
+      setSelectedEvent(availableEvents[0]);
+    }
+  }, [eventIdQuery, availableEvents]);
 
   useEffect(() => {
     if (user?.username && !customerName) {
@@ -45,7 +109,10 @@ export default function BookTicketPage() {
     }
   }, [user]);
 
-  const selectedType = TICKET_TYPES.find((t) => t.id === typeId) || TICKET_TYPES[0];
+  const activeTicketTypes =
+    (selectedEvent && customPrices[selectedEvent.id]) || TICKET_TYPES;
+  const selectedType =
+    activeTicketTypes.find((t) => t.id === typeId) || activeTicketTypes[0];
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -177,13 +244,13 @@ export default function BookTicketPage() {
                 <select
                   value={selectedEvent?.id || ""}
                   onChange={(e) => {
-                    const found = SAMPLE_EVENTS.find((ev) => ev.id === e.target.value);
+                    const found = availableEvents.find((ev) => ev.id === e.target.value);
                     if (found) setSelectedEvent(found);
                   }}
                   className={styles.select}
                   disabled={submitting}
                 >
-                  {SAMPLE_EVENTS.map((ev) => (
+                  {availableEvents.map((ev) => (
                     <option key={ev.id} value={ev.id}>
                       {ev.emoji} {ev.title} ({ev.city})
                     </option>
@@ -225,7 +292,7 @@ export default function BookTicketPage() {
                   className={styles.select}
                   disabled={submitting}
                 >
-                  {TICKET_TYPES.map((type) => (
+                  {activeTicketTypes.map((type) => (
                     <option key={type.id} value={type.id}>
                       {type.name} — LKR {type.price.toLocaleString()}
                     </option>

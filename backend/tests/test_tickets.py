@@ -127,3 +127,87 @@ def test_staff_can_list_ticket_types(staff_headers):
     response = client.get("/ticket-types/", headers=staff_headers)
     assert response.status_code == 200
     assert len(response.json()) > 0
+
+
+# ==================== EVENT MANAGEMENT TESTS ====================
+
+def test_staff_event_lifecycle_and_closed_booking_rejected(staff_headers, customer_headers):
+    """Staff can create, edit, and close an event; closed events reject bookings."""
+    import time
+    unique_title = f"Test Concert {int(time.time() * 1000)}"
+
+    # Create event with custom prices
+    create_resp = client.post(
+        "/events/",
+        json={
+            "title": unique_title,
+            "category": "Concert",
+            "date": "Dec 30, 2026",
+            "time": "7:00 PM - 11:00 PM",
+            "venue": "Main Arena",
+            "city": "Colombo",
+            "image": "/pic 1.png",
+            "description": "Integration test event",
+            "prices": [
+                {"type_id": 1, "price": 2500},
+                {"type_id": 2, "price": 4000},
+            ],
+        },
+        headers=staff_headers,
+    )
+    assert create_resp.status_code == 201
+    event_data = create_resp.json()
+    event_id = event_data["id"]
+    assert event_data["title"] == unique_title
+    assert event_data["is_closed"] is False
+
+    # Customer cannot create an event
+    forbidden_resp = client.post(
+        "/events/",
+        json={
+            "title": f"Forbidden {unique_title}",
+            "date": "Dec 31, 2026",
+            "time": "8:00 PM",
+            "venue": "Hall A",
+        },
+        headers=customer_headers,
+    )
+    assert forbidden_resp.status_code == 403
+
+    # Update event
+    update_resp = client.put(
+        f"/events/{event_id}",
+        json={
+            "title": unique_title,
+            "category": "Festival",
+            "date": "Dec 30, 2026",
+            "time": "6:30 PM - 11:30 PM",
+            "venue": "Main Arena",
+            "city": "Colombo",
+            "image": "/pic 1.png",
+            "description": "Updated description",
+            "prices": [{"type_id": 1, "price": 3000}],
+        },
+        headers=staff_headers,
+    )
+    assert update_resp.status_code == 200
+    assert update_resp.json()["category"] == "Festival"
+
+    # Close event
+    close_resp = client.patch(f"/events/{event_id}/close?is_closed=true", headers=staff_headers)
+    assert close_resp.status_code == 200
+    assert close_resp.json()["is_closed"] is True
+
+    # Booking a closed event must fail with 400
+    book_resp = client.post(
+        "/tickets/",
+        json={
+            "event_name": unique_title,
+            "customer_name": "ClosedEventBuyer",
+            "contact_number": "0771234567",
+            "type_id": 1,
+        },
+        headers=customer_headers,
+    )
+    assert book_resp.status_code == 400
+    assert "closed" in book_resp.json()["detail"].lower()
