@@ -13,6 +13,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&
       github.event.workflow_run.head_repository.full_name == github.repository
+
     runs-on: ubuntu-latest
 
     steps:
@@ -28,6 +29,7 @@ jobs:
           INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
         run: |
           DEPLOY_CMD='sudo -u ubuntu -H bash -lc "cd /home/ubuntu/ticket-management-system && git pull --ff-only origin master && sudo docker compose -f docker-compose.prod.yml up -d --build"'
+
           PARAMETERS=$(jq -cn --arg command "$DEPLOY_CMD" '{commands: [$command]}')
 
           COMMAND_ID=$(aws ssm send-command \
@@ -40,19 +42,42 @@ jobs:
 
           echo "SSM command ID: $COMMAND_ID"
 
-          if ! aws ssm wait command-executed \
-            --command-id "$COMMAND_ID" \
-            --instance-id "$INSTANCE_ID"; then
-            aws ssm get-command-invocation \
+          for attempt in {1..180}; do
+            if ! STATUS=$(aws ssm get-command-invocation \
               --command-id "$COMMAND_ID" \
               --instance-id "$INSTANCE_ID" \
-              --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' \
-              --output yaml
-            exit 1
-          fi
+              --query "Status" \
+              --output text); then
+              echo "Unable to read command status. Retrying."
+              sleep 10
+              continue
+            fi
 
-          aws ssm get-command-invocation \
-            --command-id "$COMMAND_ID" \
-            --instance-id "$INSTANCE_ID" \
-            --query '{Status:Status,Output:StandardOutputContent}' \
-            --output yaml
+            echo "Attempt $attempt/180 - Status: $STATUS"
+
+            case "$STATUS" in
+              Success)
+                echo "Deployment completed successfully."
+                exit 0
+                ;;
+              Failed|TimedOut|Cancelled)
+                aws ssm get-command-invocation \
+                  --command-id "$COMMAND_ID" \
+                  --instance-id "$INSTANCE_ID" \
+                  --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' \
+                  --output yaml
+                exit 1
+                ;;
+              Pending|InProgress|Delayed|Cancelling)
+                sleep 10
+                ;;
+              *)
+                echo "Unexpected status: $STATUS"
+                exit 1
+                ;;
+            esac
+          done
+
+          echo "Stopped waiting after approximately 30 minutes."
+          echo "Check AWS Systems Manager command history before retrying."
+          exit 1
