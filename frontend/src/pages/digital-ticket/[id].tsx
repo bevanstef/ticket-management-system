@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import Head from "next/head";
 import axios from "axios";
 import { useAuth } from "../../context/AuthContext";
-import { getEventDetails } from "../../utils/eventHelpers";
+import { ApiEvent, getEventDetails } from "../../utils/eventHelpers";
 import styles from "../../styles/DigitalTicket.module.css";
 
 interface TicketType {
@@ -39,6 +39,7 @@ export default function DigitalTicketPage() {
   const { user } = useAuth();
 
   const [ticket, setTicket] = useState<DigitalTicket | null>(null);
+  const [dbEvents, setDbEvents] = useState<ApiEvent[]>([]);
   const [isAuthentic, setIsAuthentic] = useState<boolean>(true);
   const [isUsed, setIsUsed] = useState<boolean>(false);
   const [scannedAt, setScannedAt] = useState<string | null>(null);
@@ -76,9 +77,22 @@ export default function DigitalTicketPage() {
     if (!id) return;
 
     const querySig = typeof sig === "string" ? `?sig=${encodeURIComponent(sig)}` : "";
+    const apiHost = getApiHost();
+
+    // Fetch live events alongside the ticket so newly created event metadata resolves properly on mobile
+    axios
+      .get<ApiEvent[]>(`${apiHost}/events/?include_closed=true`)
+      .then((res) => {
+        if (Array.isArray(res.data)) {
+          setDbEvents(res.data);
+        }
+      })
+      .catch(() => {
+        // Fallback to SAMPLE_EVENTS inside getEventDetails
+      });
 
     axios
-      .get<VerifyResponse>(`${getApiHost()}/tickets/digital/${id}${querySig}`)
+      .get<VerifyResponse>(`${apiHost}/tickets/digital/${id}${querySig}`)
       .then((res) => {
         setTicket(res.data.ticket);
         setIsAuthentic(res.data.is_authentic);
@@ -126,7 +140,7 @@ export default function DigitalTicketPage() {
     }
   };
 
-  const event = ticket ? getEventDetails(ticket.event_name) : null;
+  const event = ticket ? getEventDetails(ticket.event_name, dbEvents) : null;
 
   return (
     <div className={styles.container}>

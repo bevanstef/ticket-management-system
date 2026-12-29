@@ -1,8 +1,10 @@
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import api from "../services/api";
+import { ApiEvent, mapApiEventToEventItem } from "../utils/eventHelpers";
 import styles from "../styles/Home.module.css";
 
 export interface EventItem {
@@ -134,13 +136,28 @@ export default function Home() {
   const router = useRouter();
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [activeEvent, setActiveEvent] = useState<EventItem | null>(null);
+  const [allEvents, setAllEvents] = useState<EventItem[]>(SAMPLE_EVENTS);
+
+  useEffect(() => {
+    api
+      .get<ApiEvent[]>("/events/")
+      .then((res) => {
+        if (res.data && res.data.length > 0) {
+          const liveEvents = res.data.map(mapApiEventToEventItem);
+          setAllEvents([...liveEvents, ...SAMPLE_EVENTS]);
+        }
+      })
+      .catch(() => {
+        // Fallback silently to SAMPLE_EVENTS
+      });
+  }, []);
 
   const categories = ["All", "Concert", "Tech", "Sports", "Comedy", "Cultural"];
 
   const filteredEvents =
     selectedCategory === "All"
-      ? SAMPLE_EVENTS
-      : SAMPLE_EVENTS.filter((ev) => ev.category === selectedCategory);
+      ? allEvents
+      : allEvents.filter((ev) => ev.category === selectedCategory);
 
   const handleBookRedirect = (eventItem: EventItem) => {
     router.push({
@@ -279,7 +296,7 @@ export default function Home() {
                     <div>
                       <div className={styles.priceLabel}>Starting from</div>
                       <div className={styles.priceValue}>
-                        LKR {item.tiers[0].price.toLocaleString()}
+                        LKR {(item.tiers[0]?.price ?? 0).toLocaleString()}
                       </div>
                     </div>
                     <button

@@ -7,7 +7,7 @@ import axios from "axios";
 import ProtectedRoute from "../components/ProtectedRoute";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
-import { getEventDetails } from "../utils/eventHelpers";
+import { ApiEvent, getEventDetails } from "../utils/eventHelpers";
 import styles from "../styles/MyBookings.module.css";
 
 interface TicketType {
@@ -38,6 +38,20 @@ export default function MyBookingsPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [networkBaseUrl, setNetworkBaseUrl] = useState<string>("");
+  const [dbEvents, setDbEvents] = useState<ApiEvent[]>([]);
+
+  useEffect(() => {
+    api
+      .get<ApiEvent[]>("/events/?include_closed=true")
+      .then((res) => {
+        if (Array.isArray(res.data)) {
+          setDbEvents(res.data);
+        }
+      })
+      .catch(() => {
+        // Fallback to SAMPLE_EVENTS inside getEventDetails
+      });
+  }, []);
 
   useEffect(() => {
     // Detect host IP or public URL for QR scan
@@ -241,7 +255,7 @@ export default function MyBookingsPage() {
               <div className={styles.modalBanner}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={getEventDetails(selectedTicket.event_name).image}
+                  src={getEventDetails(selectedTicket.event_name, dbEvents).image}
                   alt={selectedTicket.event_name}
                   className={styles.modalBannerImage}
                   onError={(e) => {
@@ -288,13 +302,13 @@ export default function MyBookingsPage() {
                   <div className={styles.detailBox}>
                     <span className={styles.detailLabel}>Date & Time</span>
                     <span className={styles.detailValue}>
-                      {getEventDetails(selectedTicket.event_name).date} • {getEventDetails(selectedTicket.event_name).time}
+                      {getEventDetails(selectedTicket.event_name, dbEvents).date} • {getEventDetails(selectedTicket.event_name, dbEvents).time}
                     </span>
                   </div>
                   <div className={styles.detailBox}>
                     <span className={styles.detailLabel}>Venue</span>
                     <span className={styles.detailValue}>
-                      {getEventDetails(selectedTicket.event_name).venue}
+                      {getEventDetails(selectedTicket.event_name, dbEvents).venue}
                     </span>
                   </div>
                 </div>
